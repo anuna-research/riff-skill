@@ -41,6 +41,10 @@ Ideation files are saved to `~/.claude/riffs/` by default. Set the `RIFF_DIR` en
 5. The exchange is captured to a markdown file
 6. After all rounds, a summary of discoveries is presented
 
+## Acknowledgements
+
+Inspired by a conversation with inventor [Steve Brodie](https://x.com/InventorSteve).
+
 ## License
 
 [Apache License 2.0](LICENSE)
