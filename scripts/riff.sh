@@ -1,63 +1,19 @@
 #!/usr/bin/env bash
-# riff.sh — File I/O operations for TRIZ Socratic brainstorming sessions
+# riff.sh — File I/O and randomness for multi-framework Socratic brainstorming
 # No external dependencies. POSIX-compatible with bash extensions.
 set -euo pipefail
 
 # --- Output Directory ---
-# Configurable via RIFF_DIR env var; defaults to ~/.claude/riffs/
 RIFF_DIR="${RIFF_DIR:-$HOME/.claude/riffs}"
 mkdir -p "$RIFF_DIR"
 
-# --- TRIZ Principle Database ---
-# Format: NUMBER|NAME|SOCRATIC_QUESTION
-# Curated pool (14 high-applicability principles)
-CURATED_PRINCIPLES='1|Segmentation|What are the independent parts of this problem? Can any be separated and solved alone?
-2|Taking Out|What is the one essential thing here? What is interfering that could be removed?
-3|Local Quality|Where does a uniform approach break down? What parts need different treatment?
-5|Merging|What could be combined? Are there parallel efforts that should be unified?
-6|Universality|Can one mechanism serve multiple purposes here? What would a universal solution look like?
-10|Preliminary Action|What could be prepared or decided in advance to simplify the hard part?
-13|The Other Way Round|What if you inverted your core assumption? What if the dependency ran in the opposite direction?
-15|Dynamics|What is currently fixed that should be adaptive? What would change if this could flex?
-16|Partial or Excessive Action|What if you did slightly more or slightly less than seems right? Where is good enough better than complete?
-22|Blessing in Disguise|What constraint or limitation is actually an advantage in disguise? What problem, if embraced, becomes a feature?
-23|Feedback|What signal is missing? What should self-correct but currently does not?
-24|Intermediary|What is the right middle layer or broker? What would an intermediary simplify?
-25|Self-Service|What could manage, heal, or configure itself? Where is human intervention unnecessary?
-35|Parameter Changes|What if you changed the type, format, medium, or interface? What if the representation were different?'
-
-# Extended pool (remaining 26 principles for --pool full)
-EXTENDED_PRINCIPLES='4|Asymmetry|Where does symmetry hide a better solution? What if the two sides were deliberately different?
-7|Nested Doll|What could be embedded inside something else? Can layers be nested to save space or complexity?
-8|Anti-Weight|What counterbalancing force could offset a known cost or risk?
-9|Preliminary Anti-Action|What opposing measure could you apply now to prevent a foreseeable problem?
-11|Beforehand Cushioning|What safety net should exist before it is needed? What is your fallback if the primary approach fails?
-12|Equipotentiality|Can you eliminate the need for a transition or elevation change entirely?
-14|Spheroidality|What if straight-line thinking is wrong? What if the path is curved, cyclic, or iterative?
-17|Another Dimension|What if you added a dimension — time, context, role, or layer — that does not exist yet?
-18|Mechanical Vibration|What if you introduced periodic variation instead of a constant? What oscillates?
-19|Periodic Action|Should this be continuous or periodic? What if it pulsed instead of streamed?
-20|Continuity of Useful Action|What useful work is being interrupted? What if it never stopped?
-21|Skipping|What if you went fast enough that the problem does not have time to manifest?
-26|Copying|Can you use a model, simulation, or copy instead of the real thing?
-27|Cheap Short-Living Objects|What if the solution were disposable and cheap instead of durable and expensive?
-28|Mechanics Substitution|What if you replaced the mechanism entirely? What alternative approach achieves the same end?
-29|Pneumatics and Hydraulics|What if the rigid structure became fluid? What if boundaries were soft?
-30|Flexible Shells and Thin Films|What thin wrapper or adapter would let existing things work together?
-31|Porous Materials|Where should things leak through on purpose? What permeability would help?
-32|Color Changes|What if you changed the appearance or representation without changing the substance?
-33|Homogeneity|What if everything were made of the same material? What if heterogeneity is the problem?
-34|Discarding and Recovering|What can be thrown away after use? What needs to be restored during operation?
-36|Phase Transitions|What changes state? What emerges at the boundary between two states?
-37|Thermal Expansion|What grows or shrinks under pressure? How can differential change be exploited?
-38|Strong Oxidants|What catalyst or accelerant would transform the situation rapidly?
-39|Inert Atmosphere|What needs to be isolated or protected from its environment?
-40|Composite Materials|What if you combined different materials or approaches into a composite?'
+# --- Framework Directory ---
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+RIFF_FRAMEWORKS_DIR="${RIFF_FRAMEWORKS_DIR:-$SCRIPT_DIR/../frameworks}"
 
 # --- Helper Functions ---
 
 slugify() {
-    # Convert a problem statement to a kebab-case filename
     echo "$1" \
         | tr '[:upper:]' '[:lower:]' \
         | sed 's/[^a-z0-9 ]//g' \
@@ -67,16 +23,27 @@ slugify() {
         | sed 's/-$//'
 }
 
-get_principles() {
-    local pool="${1:-curated}"
-    if [ "$pool" = "full" ]; then
-        printf '%s\n%s' "$CURATED_PRINCIPLES" "$EXTENDED_PRINCIPLES"
-    else
-        printf '%s' "$CURATED_PRINCIPLES"
-    fi
+parse_principles() {
+    # Extract principle lines from a framework markdown file
+    # Skips YAML frontmatter, grabs lines matching NUMBER|NAME|QUESTION
+    local framework_file="$1"
+    awk 'BEGIN{in_front=0} /^---$/{in_front=!in_front; next} in_front{next} /^[0-9]+\|/' "$framework_file"
 }
 
 # --- Commands ---
+
+cmd_list() {
+    # Usage: riff.sh list [frameworks-dir]
+    # Returns: ID|NAME|PATH for each framework
+    local fw_dir="${1:-$RIFF_FRAMEWORKS_DIR}"
+    for f in "$fw_dir"/*.md; do
+        [ -f "$f" ] || continue
+        local id name
+        id=$(basename "$f" .md)
+        name=$(awk '/^---$/{c++; next} c==1 && /^name:/{sub(/^name: */, ""); print; exit}' "$f")
+        echo "${id}|${name}|${f}"
+    done
+}
 
 cmd_init() {
     # Usage: riff.sh init "<problem>" [existing-file.md]
@@ -86,7 +53,6 @@ cmd_init() {
 
     if [ -n "$existing" ] && [ -f "$existing" ]; then
         filename="$existing"
-        # Count existing discoveries
         local count
         count=$(grep -c 'discovery-riff-' "$filename" 2>/dev/null || echo "0")
         echo "file=$filename"
@@ -94,7 +60,6 @@ cmd_init() {
         return 0
     fi
 
-    # Create new file
     local slug
     slug=$(slugify "$problem")
     filename="${RIFF_DIR}/${slug}-ideation.md"
@@ -105,7 +70,7 @@ cmd_init() {
     cat > "$filename" << HEADER
 # Ideation: ${problem}
 
-**Date:** ${now} | **Rounds:** 0 | **Pool:** curated
+**Date:** ${now} | **Rounds:** 0
 
 HEADER
 
@@ -114,32 +79,38 @@ HEADER
 }
 
 cmd_used() {
-    # Usage: riff.sh used "<ideation-file.md>"
+    # Usage: riff.sh used "<ideation-file.md>" [framework-id]
     # Returns comma-separated list of used principle numbers
+    # If framework-id is provided, only returns numbers from that framework
     local file="$1"
+    local framework="${2:-}"
     if [ ! -f "$file" ]; then
         echo ""
         return 0
     fi
-    # Extract principle numbers from round headings: ## Round N — Name (#P)
-    grep -oE '## Round [0-9]+ — .+ \(#([0-9]+)\)' "$file" \
-        | grep -oE '#[0-9]+' \
-        | sed 's/#//' \
-        | sort -un \
-        | paste -sd',' - \
-        || echo ""
+    if [ -n "$framework" ]; then
+        grep -oE "## Round [0-9]+ — .+ \(#[0-9]+, ${framework}\)" "$file" \
+            | grep -oE '#[0-9]+' \
+            | sed 's/#//' \
+            | sort -un \
+            | paste -sd',' - \
+            || echo ""
+    else
+        grep -oE '## Round [0-9]+ — .+ \(#[0-9]+' "$file" \
+            | grep -oE '#[0-9]+' \
+            | sed 's/#//' \
+            | sort -un \
+            | paste -sd',' - \
+            || echo ""
+    fi
 }
 
 cmd_pick() {
-    # Usage: riff.sh pick "<used-numbers-csv>" [full]
+    # Usage: riff.sh pick <framework-file> [used-numbers-csv]
     # Returns: NUMBER|NAME|QUESTION
-    local used_csv="${1:-}"
-    local pool="${2:-curated}"
+    local framework_file="$1"
+    local used_csv="${2:-}"
 
-    local principles
-    principles=$(get_principles "$pool")
-
-    # Build array of available principles (not in used list)
     local available=()
     while IFS= read -r line; do
         [ -z "$line" ] && continue
@@ -148,23 +119,22 @@ cmd_pick() {
         if [ -z "$used_csv" ] || ! echo ",$used_csv," | grep -q ",$num,"; then
             available+=("$line")
         fi
-    done <<< "$principles"
+    done <<< "$(parse_principles "$framework_file")"
 
-    # If all used, fall back to full pool
+    # If all used, reset pool
     if [ ${#available[@]} -eq 0 ]; then
         while IFS= read -r line; do
             [ -z "$line" ] && continue
             available+=("$line")
-        done <<< "$principles"
+        done <<< "$(parse_principles "$framework_file")"
     fi
 
-    # Random selection
     local idx=$(( RANDOM % ${#available[@]} ))
     echo "${available[$idx]}"
 }
 
 cmd_append() {
-    # Usage: riff.sh append "<file>" <round> <principle_num> "<principle_name>" "<question>" "<response>" <discovery_num>
+    # Usage: riff.sh append "<file>" <round> <principle_num> "<principle_name>" "<question>" "<response>" <discovery_num> "<framework_id>"
     local file="$1"
     local round="$2"
     local pnum="$3"
@@ -172,9 +142,15 @@ cmd_append() {
     local question="$5"
     local response="$6"
     local dnum="$7"
+    local framework_id="${8:-}"
+
+    local tag="#${pnum}"
+    if [ -n "$framework_id" ]; then
+        tag="#${pnum}, ${framework_id}"
+    fi
 
     cat >> "$file" << ROUND
-## Round ${round} — ${pname} (#${pnum})
+## Round ${round} — ${pname} (${tag})
 
 **Q:** ${question}
 
@@ -204,12 +180,11 @@ cmd_summary() {
     echo ""
     echo "Discoveries:"
 
-    # Extract each round's discovery info
     grep '^## Round ' "$file" | while IFS= read -r line; do
         local round_num principle_info
         round_num=$(echo "$line" | grep -oE 'Round [0-9]+' | grep -oE '[0-9]+')
         principle_info=$(echo "$line" | sed 's/^## Round [0-9]* — //')
-        echo "  discovery-riff-${round_num} (TRIZ ${principle_info})"
+        echo "  discovery-riff-${round_num} (${principle_info})"
     done
 
     echo ""
@@ -221,6 +196,10 @@ cmd_summary() {
 # --- Dispatch ---
 
 case "${1:-help}" in
+    list)
+        shift
+        cmd_list "$@"
+        ;;
     init)
         shift
         cmd_init "$@"
@@ -245,10 +224,12 @@ case "${1:-help}" in
         echo "Usage: riff.sh <command> [args]"
         echo ""
         echo "Commands:"
+        echo "  list [dir]                List available frameworks"
         echo "  init <problem> [file]     Create or resume an ideation file"
-        echo "  used <file>               List used principle numbers (CSV)"
-        echo "  pick <used-csv> [full]    Randomly select an unused principle"
-        echo "  append <file> <round> <pnum> <pname> <question> <response> <dnum>"
+        echo "  used <file> [framework]   List used principle numbers (CSV)"
+        echo "  pick <framework-file> [used-csv]"
+        echo "                            Randomly select an unused principle"
+        echo "  append <file> <round> <pnum> <pname> <question> <response> <dnum> [framework-id]"
         echo "                            Append a round to the ideation file"
         echo "  summary <file>            Display session summary"
         echo "  help                      Show this help"
