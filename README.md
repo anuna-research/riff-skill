@@ -10,8 +10,16 @@ Works with [Claude Code](https://docs.anthropic.com/en/docs/claude-code), [Codex
 
 ### Claude Code
 
+Global (available in all projects):
+
 ```bash
 git clone ssh://git@codeberg.org/anuna/riff-skill.git ~/.claude/skills/riff
+```
+
+Project-level (available only in this project, committable to version control):
+
+```bash
+git clone ssh://git@codeberg.org/anuna/riff-skill.git .claude/skills/riff
 ```
 
 ### Codex
