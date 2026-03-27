@@ -6,6 +6,50 @@ Riff facilitates structured ideation sessions using multiple thinking frameworks
 
 Works with [Claude Code](https://docs.anthropic.com/en/docs/claude-code), [Codex](https://github.com/openai/codex), and [Cursor](https://cursor.com).
 
+```
+                          ┌─────────────────────────────────────────┐
+                          │          frameworks/*.md                │
+                          │                                         │
+                          │  ┌───────┐ ┌────────┐ ┌─────────────┐  │
+                          │  │ TRIZ  │ │SCAMPER │ │  C-K Theory │  │
+                          │  │(40)   │ │(7)     │ │  (8)        │  │
+                          │  └───────┘ └────────┘ └─────────────┘  │
+                          │  ┌───────┐ ┌────────┐ ┌─────────────┐  │
+                          │  │Cynefin│ │Lateral │ │   Oblique   │  │
+                          │  │(5)    │ │Think(8)│ │   Strat(10) │  │
+                          │  └───────┘ └────────┘ └─────────────┘  │
+                          │         ... and 6 more                 │
+                          └──────────────┬──────────────────────────┘
+                                         │ LLM reads when_to_use
+                                         │ and selects best fit
+                                         ▼
+┌──────────┐  problem   ┌──────────────────────────────┐  principle  ┌──────────┐
+│          │ ────────── │                              │ ─────────▶ │          │
+│   You    │            │        LLM Facilitator       │            │ riff.sh  │
+│          │ ◀───────── │                              │ ◀───────── │(random + │
+│          │  Socratic  │   maps principle onto your   │  random    │ file I/O)│
+└──────────┘  question  │   specific problem context   │  pick      └──────────┘
+     │                  └──────────────┬───────────────┘                 │
+     │                                 │                                 │
+     │            your thinking        │  append round                   │
+     └─────────────────────────────────┼─────────────────────────────────┘
+                                       ▼
+                          ┌─────────────────────────────┐
+                          │   ~/.claude/riffs/           │
+                          │   problem-name-ideation.md   │
+                          │                              │
+                          │   ## Round 1 — Segmentation  │
+                          │   (#1, triz)                 │
+                          │   Q: ...                     │
+                          │   Your response...           │
+                          │                              │
+                          │   ## Round 2 — Eliminate      │
+                          │   (#6, scamper)              │
+                          │   Q: ...                     │
+                          │   Your response...           │
+                          └─────────────────────────────┘
+```
+
 ## Available Frameworks
 
 | Framework | Principles | Best for |
